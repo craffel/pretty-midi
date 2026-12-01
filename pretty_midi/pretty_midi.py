@@ -213,7 +213,9 @@ class PrettyMIDI(object):
             elif event.type == 'time_signature':
                 ts_obj = TimeSignature(event.numerator,
                                        event.denominator,
-                                       self.__tick_to_time[event.time])
+                                       self.__tick_to_time[event.time],
+                                       event.clocks_per_click,
+                                       event.notated_32nd_notes_per_beat)
                 self.time_signature_changes.append(ts_obj)
 
         # We search for lyrics and text events on all tracks
@@ -1478,7 +1480,10 @@ class PrettyMIDI(object):
         for ts in self.time_signature_changes:
             timing_track.append(mido.MetaMessage(
                 'time_signature', time=self.time_to_tick(ts.time),
-                numerator=ts.numerator, denominator=ts.denominator))
+                numerator=ts.numerator, denominator=ts.denominator,
+                clocks_per_click=ts.clocks_per_click,
+                notated_32nd_notes_per_beat=(
+                    ts.notated_32nd_notes_per_beat)))
         # Add in each key signature
         # Mido accepts key changes in a different format than pretty_midi, this
         # list maps key number to mido key name
