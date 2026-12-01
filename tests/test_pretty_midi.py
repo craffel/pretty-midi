@@ -1,6 +1,7 @@
 import pretty_midi
 import numpy as np
 import mido
+from io import BytesIO
 from tempfile import NamedTemporaryFile
 
 
@@ -68,6 +69,31 @@ def test_pm_object_initialization():
         except ValueError as val_error:
             assert val_error.args[0] == ("Either the midi_file or the mido_object argument must be provided, "
                                          "but not both.")
+
+
+def test_time_signature_metadata_round_trip():
+    midi = mido.MidiFile(ticks_per_beat=480)
+    track = mido.MidiTrack()
+    track.append(mido.MetaMessage(
+        'time_signature', numerator=6, denominator=8,
+        clocks_per_click=36, notated_32nd_notes_per_beat=10, time=0))
+    track.append(mido.MetaMessage('end_of_track', time=1))
+    midi.tracks.append(track)
+
+    pretty = pretty_midi.PrettyMIDI(mido_object=midi)
+    time_signature = pretty.time_signature_changes[0]
+    assert time_signature.clocks_per_click == 36
+    assert time_signature.notated_32nd_notes_per_beat == 10
+
+    output = BytesIO()
+    pretty.write(output)
+    output.seek(0)
+    written = mido.MidiFile(file=output)
+    written_time_signature = next(
+        event for event in written.tracks[0]
+        if event.type == 'time_signature')
+    assert written_time_signature.clocks_per_click == 36
+    assert written_time_signature.notated_32nd_notes_per_beat == 10
 
 
 def test_get_beats():

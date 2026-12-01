@@ -100,6 +100,10 @@ class TimeSignature(object):
         Denominator of time signature.
     time : float
         Time of event in seconds.
+    clocks_per_click : int
+        Number of MIDI clocks per metronome click, 24 by default.
+    notated_32nd_notes_per_beat : int
+        Number of notated 32nd notes per MIDI quarter note, 8 by default.
 
     Examples
     --------
@@ -111,7 +115,8 @@ class TimeSignature(object):
 
     """
 
-    def __init__(self, numerator, denominator, time):
+    def __init__(self, numerator, denominator, time, clocks_per_click=24,
+                 notated_32nd_notes_per_beat=8):
         if not (isinstance(numerator, int) and numerator > 0):
             raise ValueError(
                 '{} is not a valid `numerator` type or value'.format(
@@ -123,10 +128,20 @@ class TimeSignature(object):
         if not (isinstance(time, (int, float)) and time >= 0):
             raise ValueError(
                 '{} is not a valid `time` type or value'.format(time))
+        for value, name in (
+                (clocks_per_click, 'clocks_per_click'),
+                (notated_32nd_notes_per_beat,
+                 'notated_32nd_notes_per_beat')):
+            if not (isinstance(value, int) and 0 <= value <= 255):
+                raise ValueError(
+                    '{} is not a valid `{}` type or value'.format(
+                        value, name))
 
         self.numerator = numerator
         self.denominator = denominator
         self.time = time
+        self.clocks_per_click = clocks_per_click
+        self.notated_32nd_notes_per_beat = notated_32nd_notes_per_beat
 
     def __repr__(self):
         return "TimeSignature(numerator={}, denominator={}, time={})".format(
