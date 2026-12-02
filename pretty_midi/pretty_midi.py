@@ -800,12 +800,12 @@ class PrettyMIDI(object):
             Onset locations, in seconds.
 
         """
-        onsets = np.array([])
-        # Just concatenate onsets from all the instruments
-        for instrument in self.instruments:
-            onsets = np.append(onsets, instrument.get_onsets())
-        # Return them sorted (because why not?)
-        return np.sort(onsets)
+        # Include an empty float array for empty scores and integer note times.
+        chunks = [np.array([])]
+        chunks.extend(instrument.get_onsets() for instrument in self.instruments)
+        onsets = np.concatenate(chunks)
+        onsets.sort()
+        return onsets
 
     def get_piano_roll(self, fs=100, times=None, pedal_threshold=64):
         """Compute a piano roll matrix of the MIDI data.
