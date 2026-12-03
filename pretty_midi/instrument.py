@@ -67,9 +67,63 @@ class Instrument(object):
         # Return them sorted (because why not?)
         return np.sort(onsets)
 
+    def _pitch_bends_in_semitones(self):
+        """Return timed pitch shifts using the current MIDI sensitivity."""
+        if not self.pitch_bends:
+            return []
+
+        # Keep equal-time control changes in list order. The pitch for a
+        # sample uses the sensitivity in effect after that sample's events.
+        controls = [cc for cc in self.control_changes
+                    if cc.number in (6, 38, 96, 97, 98, 99, 100, 101, 121)]
+        events = sorted(controls + list(self.pitch_bends),
+                        key=lambda event: event.time)
+        bends = []
+        pitch = 0
+        rpn_null = 0x3fff
+        selected_rpn = rpn_null
+        sensitivity_cents = 200  # General MIDI starts at two semitones.
+        for event in events:
+            if isinstance(event, PitchBend):
+                pitch = event.pitch
+            else:
+                if event.number == 101:
+                    selected_rpn = ((event.value << 7) | (selected_rpn & 0x7f))
+                    continue
+                if event.number == 100:
+                    selected_rpn = ((selected_rpn & 0x3f80) | event.value)
+                    continue
+                if event.number in (98, 99, 121):
+                    # NRPN selection and Reset All Controllers clear RPN.
+                    selected_rpn = rpn_null
+                    continue
+                if selected_rpn != 0:
+                    continue
+
+                # RPN 0 data entry uses semitones and cents. Relative
+                # changes carry or borrow at 100 cents (RP-018).
+                previous = sensitivity_cents
+                if event.number == 6:
+                    sensitivity_cents = 100*event.value + previous % 100
+                elif event.number == 38:
+                    sensitivity_cents = previous - previous % 100 + min(
+                        event.value, 99)
+                elif event.number == 96:
+                    sensitivity_cents = min(previous + 1, 12799)
+                else:  # Data Decrement (CC 97).
+                    sensitivity_cents = max(previous - 1, 0)
+                if pitch == 0 or sensitivity_cents == previous:
+                    continue
+
+            bend = pitch_bend_to_semitones(pitch, sensitivity_cents / 100.)
+            bends.append((event.time, bend))
+        return bends
+
     def get_piano_roll(self, fs=100, times=None,
                        pedal_threshold=64):
         """Compute a piano roll matrix of this instrument.
+
+        Pitch bends use the sensitivity set by MIDI registered parameter 0.
 
         Parameters
         ----------
@@ -138,26 +192,20 @@ class Instrument(object):
                     piano_roll[:, time_pedal_on:time_now] = pedaled
                     is_pedal_on = False
 
-        # Process pitch changes
-        # Need to sort the pitch bend list for the following to work
-        ordered_bends = sorted(self.pitch_bends, key=lambda bend: bend.time)
-        # Add in a bend of 0 at the end of time
-        end_bend = PitchBend(0, end_time)
-        for start_bend, end_bend in zip(ordered_bends,
-                                        ordered_bends[1:] + [end_bend]):
-            # Piano roll is already generated with everything bend = 0
-            if np.abs(start_bend.pitch) < 1:
+        # Process each interval of constant pitch shift.
+        bends = self._pitch_bends_in_semitones()
+        end_times = [time for time, _ in bends[1:]] + [end_time]
+        for (bend_start, start_pitch), bend_end in zip(bends, end_times):
+            if start_pitch == 0:
                 continue
-            # Get integer and decimal part of bend amount
-            start_pitch = pitch_bend_to_semitones(start_bend.pitch)
             bend_int = int(np.sign(start_pitch)*np.floor(np.abs(start_pitch)))
             bend_decimal = np.abs(start_pitch - bend_int)
             # Column indices effected by the bend
-            bend_range = np.r_[int(start_bend.time*fs):int(end_bend.time*fs)]
+            bend_range = np.r_[int(bend_start*fs):int(bend_end*fs)]
             # Construct the bent part of the piano roll
             bent_roll = np.zeros(piano_roll[:, bend_range].shape)
             # Easiest to process differently depending on bend sign
-            if start_bend.pitch >= 0:
+            if start_pitch > 0:
                 # First, pitch shift by the int amount
                 if bend_int != 0:
                     bent_roll[bend_int:] = piano_roll[:-bend_int, bend_range]
@@ -351,6 +399,8 @@ class Instrument(object):
         """Synthesize the instrument's notes using some waveshape.
         For drum instruments, returns zeros.
 
+        Pitch bends use the sensitivity set by MIDI registered parameter 0.
+
         Parameters
         ----------
         fs : int
@@ -366,7 +416,8 @@ class Instrument(object):
 
         """
         # Pre-allocate output waveform
-        synthesized = np.zeros(int(fs*(self.get_end_time() + 1)))
+        end_time = self.get_end_time()
+        synthesized = np.zeros(int(fs*(end_time + 1)))
 
         # If we're a percussion channel, just return the zeros
         if self.is_drum:
@@ -379,23 +430,16 @@ class Instrument(object):
         fade_out = np.linspace(1, 0, int(.1*fs))
         # Create a frequency multiplier array for pitch bend
         bend_multiplier = np.ones(synthesized.shape)
-        # Need to sort the pitch bend list for the loop below to work
-        ordered_bends = sorted(self.pitch_bends, key=lambda bend: bend.time)
-        # Add in a bend of 0 at the end of time
-        end_bend = PitchBend(0, self.get_end_time())
-        for start_bend, end_bend in zip(ordered_bends,
-                                        ordered_bends[1:] + [end_bend]):
-            # Bend start and end time in samples
-            start = int(start_bend.time*fs)
-            end = int(end_bend.time*fs)
+        bends = self._pitch_bends_in_semitones()
+        end_times = [time for time, _ in bends[1:]] + [end_time]
+        for (bend_start, bend_semitones), bend_end in zip(bends, end_times):
+            start = int(bend_start*fs)
+            end = int(bend_end*fs)
             # The multiplier will be (twelfth root of 2)^(bend semitones)
-            bend_semitones = pitch_bend_to_semitones(start_bend.pitch)
             bend_amount = (2**(1/12.))**bend_semitones
-            # Sample indices effected by the bend
             bend_multiplier[start:end] = bend_amount
-        # Bend positions in samples, sorted, so each note can find its bends
-        # by bisection instead of scanning every bend
-        bend_samples = [int(bend.time*fs) for bend in ordered_bends]
+        # Each note finds its affected intervals by bisection.
+        bend_samples = [int(time*fs) for time, _ in bends]
         # Add in waveform for each note
         for note in self.notes:
             # Indices in samples of this note
