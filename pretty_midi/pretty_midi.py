@@ -1188,7 +1188,7 @@ class PrettyMIDI(object):
         # on or before the start time.  Remove these!
         self.remove_invalid_notes()
 
-        def adjust_events(event_getter):
+        def adjust_events(event_getter, start_key=None):
             """ This function calls event_getter with each instrument as the
             sole argument and adjusts the events which are returned."""
             # Sort the events by time
@@ -1204,12 +1204,17 @@ class PrettyMIDI(object):
                                        for event in event_getter(instrument)]):
                 event.time = adjusted_event_times[n]
             for instrument in self.instruments:
-                # We want to keep only the final event which has time ==
-                # new_times[0]
-                valid_events = [event for event in event_getter(instrument)
-                                if event.time == new_times[0]]
-                if valid_events:
-                    valid_events = valid_events[-1:]
+                # Keep the last event for each independent value at the
+                # boundary (one pitch bend, or one value per controller).
+                events = event_getter(instrument)
+                latest = {}
+                for index, event in enumerate(events):
+                    if event.time != new_times[0]:
+                        break
+                    key = None if start_key is None else start_key(event)
+                    latest[key] = index
+                valid_events = [events[index]
+                                for index in sorted(latest.values())]
                 # Otherwise only keep events within the new set of times
                 valid_events.extend(
                     event for event in event_getter(instrument)
@@ -1219,7 +1224,8 @@ class PrettyMIDI(object):
 
         # Correct pitch bends and control changes
         adjust_events(lambda i: i.pitch_bends)
-        adjust_events(lambda i: i.control_changes)
+        adjust_events(lambda i: i.control_changes,
+                      start_key=lambda event: event.number)
 
         def adjust_meta(events):
             """ This function adjusts the timing of the track-level meta-events

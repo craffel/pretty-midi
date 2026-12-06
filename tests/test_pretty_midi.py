@@ -1,3 +1,4 @@
+from io import BytesIO
 import pretty_midi
 import numpy as np
 import mido
@@ -599,3 +600,30 @@ def test_get_intervals_and_pitches():
 
     assert np.allclose(intervals, expected_intervals)
     assert np.allclose(pitches, expected_pitches)
+
+
+def test_crop_preserves_each_controllers_initial_value():
+    pm = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(100, 60, 1.5, 2.5))
+    pm.instruments.append(instrument)
+    instrument.control_changes = [
+        pretty_midi.ControlChange(7, 80, 0.25),
+        pretty_midi.ControlChange(7, 96, 0.75),
+        pretty_midi.ControlChange(10, 32, 1.0),
+        pretty_midi.ControlChange(7, 88, 1.5),
+        pretty_midi.ControlChange(10, 64, 3.5),
+    ]
+
+    pm.crop(1.0, 3.0)
+
+    assert [(cc.number, cc.value, cc.time)
+            for cc in instrument.control_changes] == [
+        (7, 96, 1.0), (10, 32, 1.0), (7, 88, 1.5)]
+    file = BytesIO()
+    pm.write(file)
+    file.seek(0)
+    reloaded = pretty_midi.PrettyMIDI(file)
+    assert [(cc.number, cc.value, cc.time)
+            for cc in reloaded.instruments[0].control_changes] == [
+        (7, 96, 1.0), (10, 32, 1.0), (7, 88, 1.5)]
