@@ -300,7 +300,8 @@ def note_name_to_number(note_name):
     ``'(accidental)'`` should be ``''`` for natural, ``'#'`` for sharp and
     ``'!'`` or ``'b'`` for flat.
 
-    If ``'(octave)'`` is ``''``, octave 0 is assumed.
+    The octave number is required and can be signed (e.g. ``'C-1'``). Use ``'C0'``
+    for C in octave 0; omitting the octave raises ``ValueError``.
 
     Parameters
     ----------
