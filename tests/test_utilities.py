@@ -30,6 +30,16 @@ def test_key_name_to_key_number():
             pretty_midi.key_name_to_key_number(invalid_key)
 
 
+@pytest.mark.parametrize('name, number', [('C-1', 0), ('C0', 12), ('C#4', 61)])
+def test_note_name_to_number_with_octave(name, number):
+    assert pretty_midi.note_name_to_number(name) == number
+
+
+def test_note_name_to_number_rejects_missing_octave():
+    with pytest.raises(ValueError, match='Improper note format'):
+        pretty_midi.note_name_to_number('C')
+
+
 def test_qpm_to_bpm():
     # Test that twice the qpm leads to double the bpm for a range of qpm
     for qpm in [60, 100, 125.56]:
