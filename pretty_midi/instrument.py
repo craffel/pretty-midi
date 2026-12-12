@@ -182,10 +182,8 @@ class Instrument(object):
             return piano_roll
         piano_roll_integrated = np.zeros((128, times.shape[0]))
         # Convert to column indices
+        last_time = times[-1]
         times = np.array(np.round(times*fs), dtype=int)
-        # There is no next timestamp to bound the final column. Use one
-        # native frame, as for adjacent times that round to the same index.
-        times = np.append(times, times[-1] + 1)
         for n, (start, end) in enumerate(zip(times[:-1], times[1:])):
             if start < piano_roll.shape[1]:  # if start is >=, leave zeros
                 if start == end:
@@ -193,6 +191,10 @@ class Instrument(object):
                 # Each column is the mean of the columns in piano_roll
                 piano_roll_integrated[:, n] = np.mean(piano_roll[:, start:end],
                                                       axis=1)
+        # The last column has no following timestamp. Sample one native
+        # frame, keeping negative timestamps from indexing the end of the roll.
+        if last_time >= 0 and times[-1] < piano_roll.shape[1]:
+            piano_roll_integrated[:, -1] = piano_roll[:, times[-1]]
         return piano_roll_integrated
 
     def get_chroma(self, fs=100, times=None, pedal_threshold=64):

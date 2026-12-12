@@ -313,3 +313,23 @@ def test_piano_roll_grid_matches_native_frames(times):
                                   expected)
     np.testing.assert_array_equal(score.get_chroma(fs=10, times=times)[0],
                                   expected[60])
+
+
+@pytest.mark.parametrize("time", [-.2, -.1, -.01])
+def test_final_sample_before_start_does_not_wrap(time):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(89, 60, 0., .5))
+    roll = instrument.get_piano_roll(fs=10, times=np.array([time]))
+    np.testing.assert_array_equal(roll, np.zeros((128, 1)))
+
+
+def test_irregular_grid_averages_intervals_and_samples_last_frame():
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(90, 60, .1, .4))
+    instrument.notes.append(pretty_midi.Note(30, 60, .5, .6))
+    instrument.notes.append(pretty_midi.Note(110, 60, .6, .8))
+    times = np.array([0., .3, .5])
+    # The first two intervals contain two of three and one of two active
+    # frames. Only the note at .5 contributes to the last sample.
+    roll = instrument.get_piano_roll(fs=10, times=times)
+    np.testing.assert_array_equal(roll[60], [60., 45., 30.])
