@@ -297,3 +297,61 @@ def test_transition_matrix_matches_legacy(seed, time_thresh, offset):
         actual = instrument.get_pitch_class_transition_matrix(
             normalize, time_thresh)
         np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("times", [
+    np.arange(5) / 10, np.array([.2]), np.array([.2, .5]), np.array([])])
+def test_piano_roll_grid_matches_native_frames(times):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(89, 60, 0., .5))
+    score = pretty_midi.PrettyMIDI()
+    score.instruments.append(instrument)
+
+    expected = np.zeros((128, len(times)))
+    expected[60, times < .5] = 89
+    np.testing.assert_array_equal(score.get_piano_roll(fs=10, times=times),
+                                  expected)
+    np.testing.assert_array_equal(score.get_chroma(fs=10, times=times)[0],
+                                  expected[60])
+
+
+@pytest.mark.parametrize("time", [-.2, -.1, -.01])
+def test_final_sample_before_start_does_not_wrap(time):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(89, 60, 0., .5))
+    roll = instrument.get_piano_roll(fs=10, times=np.array([time]))
+    np.testing.assert_array_equal(roll, np.zeros((128, 1)))
+
+
+def test_irregular_grid_averages_intervals_and_samples_last_frame():
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(90, 60, .1, .4))
+    instrument.notes.append(pretty_midi.Note(30, 60, .5, .6))
+    instrument.notes.append(pretty_midi.Note(110, 60, .6, .8))
+    times = np.array([0., .3, .5])
+    # The first two intervals contain two of three and one of two active
+    # frames. Only the note at .5 contributes to the last sample.
+    roll = instrument.get_piano_roll(fs=10, times=times)
+    np.testing.assert_array_equal(roll[60], [60., 45., 30.])
+
+
+@pytest.mark.parametrize("times", [[2], [2, 3, 4]])
+def test_small_integer_grid_does_not_wrap(times):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(77, 60, 2.4, 3.))
+    grid = np.array(times, dtype=np.int8)
+    roll = instrument.get_piano_roll(fs=100, times=grid)
+    # At 2 seconds the note has not started. Its last 60 frames contribute
+    # to the mean over [2, 3) only when the full interval was requested.
+    expected = np.zeros((128, len(times)))
+    if len(times) > 1:
+        expected[60, 0] = 46.2
+    np.testing.assert_array_equal(roll, expected)
+
+
+def test_grid_intervals_before_and_across_zero():
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(80, 60, 0., .5))
+    times = np.array([-.2, -.1, .1])
+    roll = instrument.get_piano_roll(fs=10, times=times)
+    np.testing.assert_array_equal(roll[60], [0., 40., 80.])

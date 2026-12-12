@@ -78,6 +78,7 @@ class Instrument(object):
             by ``1./fs`` seconds.
         times : np.ndarray
             Times of the start of each column in the piano roll.
+            The final column samples one frame at its start time.
             Default ``None`` which is ``np.arange(0, get_end_time(), 1./fs)``.
         pedal_threshold : int
             Value of control change 64 (sustain pedal) message that is less
@@ -93,9 +94,13 @@ class Instrument(object):
 
         """
         # If there are no notes, return zeros on the requested time grid
-        if self.notes == []:
+        if self.notes == [] or (times is not None and times.size == 0):
             columns = 0 if times is None else times.shape[0]
             return np.zeros((128, columns))
+        # Convert before multiplying by fs. A narrow integer grid can
+        # otherwise wrap both the roll length and the sampled frame indices.
+        if times is not None and np.issubdtype(times.dtype, np.integer):
+            times = times.astype(float)
         # Get the end time of the last event
         end_time = self.get_end_time()
         # Extend end time if one was provided
@@ -181,14 +186,24 @@ class Instrument(object):
             return piano_roll
         piano_roll_integrated = np.zeros((128, times.shape[0]))
         # Convert to column indices
+        last_time = times[-1]
         times = np.array(np.round(times*fs), dtype=int)
         for n, (start, end) in enumerate(zip(times[:-1], times[1:])):
-            if start < piano_roll.shape[1]:  # if start is >=, leave zeros
+            if start < 0:
+                # Frames before time zero contribute silence to the interval.
+                if end > 0:
+                    piano_roll_integrated[:, n] = (
+                        piano_roll[:, :end].sum(axis=1) / (end - start))
+            elif start < piano_roll.shape[1]:
                 if start == end:
                     end = start + 1
                 # Each column is the mean of the columns in piano_roll
                 piano_roll_integrated[:, n] = np.mean(piano_roll[:, start:end],
                                                       axis=1)
+        # The last column has no following timestamp. Sample one native
+        # frame, keeping negative timestamps from indexing the end of the roll.
+        if last_time >= 0 and times[-1] < piano_roll.shape[1]:
+            piano_roll_integrated[:, -1] = piano_roll[:, times[-1]]
         return piano_roll_integrated
 
     def get_chroma(self, fs=100, times=None, pedal_threshold=64):
