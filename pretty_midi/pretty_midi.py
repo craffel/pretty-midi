@@ -517,7 +517,7 @@ class PrettyMIDI(object):
         for interval in ioi:
             # If this ioi falls within a cluster (threshold is 25ms)
             if (np.abs(clusters - interval) < .025).any():
-                k = np.argmin(clusters - interval)
+                k = np.argmin(np.abs(clusters - interval))
                 # Update cluster mean
                 clusters[k] = (cluster_counts[k]*clusters[k] +
                                interval)/(cluster_counts[k] + 1)

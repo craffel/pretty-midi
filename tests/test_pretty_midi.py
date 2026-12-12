@@ -463,6 +463,23 @@ def test_estimate_tempi():
     assert tempi[0] == pm.estimate_tempo()
 
 
+def test_estimate_tempi_updates_nearest_cluster():
+    pm = pretty_midi.PrettyMIDI()
+    inst = pretty_midi.Instrument(0)
+    pm.instruments.append(inst)
+    # One 0.25 s inter-onset interval followed by eight 0.5 s intervals
+    starts = np.concatenate([[0.], .25 + .5*np.arange(9)])
+    for start in starts:
+        inst.notes.append(pretty_midi.Note(pitch=40, velocity=100, start=start,
+                                           end=start + .1))
+    tempi, weights = pm.estimate_tempi()
+    # Each 0.5 s interval must join the 0.5 s cluster (120 bpm), not the
+    # 0.25 s cluster (240 bpm)
+    assert np.allclose(tempi, [120., 240.])
+    assert np.allclose(weights, [8/9., 1/9.])
+    assert np.allclose(pm.estimate_tempo(), 120.)
+
+
 def test_get_onsets():
     pm = pretty_midi.PrettyMIDI()
     inst = pretty_midi.Instrument(0)
