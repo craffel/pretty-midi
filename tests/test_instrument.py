@@ -297,3 +297,19 @@ def test_transition_matrix_matches_legacy(seed, time_thresh, offset):
         actual = instrument.get_pitch_class_transition_matrix(
             normalize, time_thresh)
         np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("times", [
+    np.arange(5) / 10, np.array([.2]), np.array([.2, .5]), np.array([])])
+def test_piano_roll_grid_matches_native_frames(times):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(89, 60, 0., .5))
+    score = pretty_midi.PrettyMIDI()
+    score.instruments.append(instrument)
+
+    expected = np.zeros((128, len(times)))
+    expected[60, times < .5] = 89
+    np.testing.assert_array_equal(score.get_piano_roll(fs=10, times=times),
+                                  expected)
+    np.testing.assert_array_equal(score.get_chroma(fs=10, times=times)[0],
+                                  expected[60])

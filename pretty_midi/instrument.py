@@ -78,6 +78,7 @@ class Instrument(object):
             by ``1./fs`` seconds.
         times : np.ndarray
             Times of the start of each column in the piano roll.
+            The final column samples one frame at its start time.
             Default ``None`` which is ``np.arange(0, get_end_time(), 1./fs)``.
         pedal_threshold : int
             Value of control change 64 (sustain pedal) message that is less
@@ -93,7 +94,7 @@ class Instrument(object):
 
         """
         # If there are no notes, return zeros on the requested time grid
-        if self.notes == []:
+        if self.notes == [] or (times is not None and times.size == 0):
             columns = 0 if times is None else times.shape[0]
             return np.zeros((128, columns))
         # Get the end time of the last event
@@ -182,6 +183,9 @@ class Instrument(object):
         piano_roll_integrated = np.zeros((128, times.shape[0]))
         # Convert to column indices
         times = np.array(np.round(times*fs), dtype=int)
+        # There is no next timestamp to bound the final column. Use one
+        # native frame, as for adjacent times that round to the same index.
+        times = np.append(times, times[-1] + 1)
         for n, (start, end) in enumerate(zip(times[:-1], times[1:])):
             if start < piano_roll.shape[1]:  # if start is >=, leave zeros
                 if start == end:
