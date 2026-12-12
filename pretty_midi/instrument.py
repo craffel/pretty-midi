@@ -97,6 +97,10 @@ class Instrument(object):
         if self.notes == [] or (times is not None and times.size == 0):
             columns = 0 if times is None else times.shape[0]
             return np.zeros((128, columns))
+        # Convert before multiplying by fs. A narrow integer grid can
+        # otherwise wrap both the roll length and the sampled frame indices.
+        if times is not None and np.issubdtype(times.dtype, np.integer):
+            times = times.astype(float)
         # Get the end time of the last event
         end_time = self.get_end_time()
         # Extend end time if one was provided
@@ -185,7 +189,12 @@ class Instrument(object):
         last_time = times[-1]
         times = np.array(np.round(times*fs), dtype=int)
         for n, (start, end) in enumerate(zip(times[:-1], times[1:])):
-            if start < piano_roll.shape[1]:  # if start is >=, leave zeros
+            if start < 0:
+                # Frames before time zero contribute silence to the interval.
+                if end > 0:
+                    piano_roll_integrated[:, n] = (
+                        piano_roll[:, :end].sum(axis=1) / (end - start))
+            elif start < piano_roll.shape[1]:
                 if start == end:
                     end = start + 1
                 # Each column is the mean of the columns in piano_roll

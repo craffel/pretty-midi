@@ -333,3 +333,25 @@ def test_irregular_grid_averages_intervals_and_samples_last_frame():
     # frames. Only the note at .5 contributes to the last sample.
     roll = instrument.get_piano_roll(fs=10, times=times)
     np.testing.assert_array_equal(roll[60], [60., 45., 30.])
+
+
+@pytest.mark.parametrize("times", [[2], [2, 3, 4]])
+def test_small_integer_grid_does_not_wrap(times):
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(77, 60, 2.4, 3.))
+    grid = np.array(times, dtype=np.int8)
+    roll = instrument.get_piano_roll(fs=100, times=grid)
+    # At 2 seconds the note has not started. Its last 60 frames contribute
+    # to the mean over [2, 3) only when the full interval was requested.
+    expected = np.zeros((128, len(times)))
+    if len(times) > 1:
+        expected[60, 0] = 46.2
+    np.testing.assert_array_equal(roll, expected)
+
+
+def test_grid_intervals_before_and_across_zero():
+    instrument = pretty_midi.Instrument(0)
+    instrument.notes.append(pretty_midi.Note(80, 60, 0., .5))
+    times = np.array([-.2, -.1, .1])
+    roll = instrument.get_piano_roll(fs=10, times=times)
+    np.testing.assert_array_equal(roll[60], [0., 40., 80.])
