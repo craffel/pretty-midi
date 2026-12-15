@@ -2,6 +2,23 @@ import pretty_midi
 import pytest
 
 
+@pytest.mark.parametrize('number, scientific, helmholtz', [
+    (0, 'C-1', 'C,,,'),
+    (25, 'C#1', 'C#,'),
+    (36, 'C2', 'C'),
+    (47, 'B2', 'B'),
+    (48, 'C3', 'c'),
+    (59, 'B3', 'b'),
+    (60, 'C4', "c'"),
+    (60.6, 'C#4', "c#'"),
+    (72, 'C5', "c''"),
+    (127, 'G9', "g''''''"),
+])
+def test_note_number_to_name(number, scientific, helmholtz):
+    assert pretty_midi.note_number_to_name(number) == scientific
+    assert pretty_midi.note_number_to_name(number, helmholtz=True) == helmholtz
+
+
 def test_key_name_to_key_number():
     # First, test that number->name->number works
     for key_number in range(24):
