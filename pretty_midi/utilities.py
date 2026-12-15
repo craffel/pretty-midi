@@ -339,14 +339,17 @@ def note_name_to_number(note_name):
     return 12*(octave + 1) + pitch_map[pitch] + offset
 
 
-def note_number_to_name(note_number):
-    """Convert a MIDI note number to its name, in the format
+def note_number_to_name(note_number, helmholtz=False):
+    """Convert a MIDI note number to its name. The default format is
     ``'(note)(accidental)(octave number)'`` (e.g. ``'C#4'``).
 
     Parameters
     ----------
     note_number : int
         MIDI note number.  If not an int, it will be rounded.
+    helmholtz : bool
+        If True, use Helmholtz notation. For example, C1 through C4 are
+        written ``C,``, ``C``, ``c`` and ``c'``, respectively.
 
     Returns
     -------
@@ -357,6 +360,14 @@ def note_number_to_name(note_number):
     -----
         Thanks to Brian McFee.
 
+    Examples
+    --------
+    >>> number = note_name_to_number('C4')
+    >>> note_number_to_name(number, helmholtz=True)
+    "c'"
+    >>> round(note_number_to_hz(number), 1)
+    261.6
+
     """
 
     # Note names within one octave
@@ -365,8 +376,13 @@ def note_number_to_name(note_number):
     # Ensure the note is an int
     note_number = int(np.round(note_number))
 
-    # Get the semitone and the octave, and concatenate to create the name
-    return semis[note_number % 12] + str(note_number//12 - 1)
+    pitch = semis[note_number % 12]
+    octave = note_number // 12 - 1
+    if helmholtz:
+        if octave < 3:
+            return pitch + ',' * (2 - octave)
+        return pitch.lower() + "'" * (octave - 3)
+    return pitch + str(octave)
 
 
 def note_number_to_drum_name(note_number):
