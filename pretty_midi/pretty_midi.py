@@ -170,10 +170,15 @@ class PrettyMIDI(object):
         # For type 1, all tempo events should be on track 1.
         # Everyone ignores type 2.
         # So, just look at events on track 0
+        initial_tempo_set = False
         for event in midi_data.tracks[0]:
             if event.type == 'set_tempo':
-                # Only allow one tempo change event at the beginning
+                # Only allow one tempo change event at the beginning.
+                # Later set_tempo events at tick 0 are ignored (#204).
                 if event.time == 0:
+                    if initial_tempo_set:
+                        continue
+                    initial_tempo_set = True
                     bpm = 6e7/event.tempo
                     self._tick_scales = [(0, 60.0/(bpm*self.resolution))]
                 else:
