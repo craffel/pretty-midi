@@ -67,3 +67,17 @@ def test_pitch_bend_sensitivity_from_midi(
     max_frequency = 440 * 2**(max((0.,) + expected_bends) / 12)
     max_step = 2 * np.pi * max_frequency / fs * 100
     assert np.abs(np.diff(audio)).max() < 1.05 * max_step
+
+
+@pytest.mark.parametrize('key,wheel', [(0, 4096), (127, -4096)])
+def test_fractional_bend_at_pitch_boundary(key, wheel):
+    instrument = pretty_midi.Instrument(program=0)
+    instrument.notes = [pretty_midi.Note(100, key, 0, 1)]
+    instrument.control_changes = [
+        pretty_midi.ControlChange(number, value, 0)
+        for number, value in [(101, 0), (100, 0), (6, 1)]
+    ]
+    instrument.pitch_bends = [pretty_midi.PitchBend(wheel, 0)]
+    expected = np.zeros(128)
+    expected[key] = expected[key + int(np.sign(wheel))] = 50
+    np.testing.assert_array_equal(instrument.get_piano_roll()[:, 50], expected)

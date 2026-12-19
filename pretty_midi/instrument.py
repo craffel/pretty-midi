@@ -214,6 +214,7 @@ class Instrument(object):
                 # Now, linear interpolate by the decimal place
                 bent_roll[1:] = ((1 - bend_decimal)*bent_roll[1:] +
                                  bend_decimal*bent_roll[:-1])
+                bent_roll[0] *= 1 - bend_decimal
             else:
                 # Same procedure as for positive bends
                 if bend_int != 0:
@@ -222,6 +223,7 @@ class Instrument(object):
                     bent_roll = piano_roll[:, bend_range]
                 bent_roll[:-1] = ((1 - bend_decimal)*bent_roll[:-1] +
                                   bend_decimal*bent_roll[1:])
+                bent_roll[-1] *= 1 - bend_decimal
             # Store bent portion back in piano roll
             piano_roll[:, bend_range] = bent_roll
 
