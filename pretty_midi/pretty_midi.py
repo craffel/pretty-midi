@@ -818,12 +818,13 @@ class PrettyMIDI(object):
         times : np.ndarray
             Times of the start of each column in the piano roll.
             Default ``None`` which is ``np.arange(0, get_end_time(), 1./fs)``.
-        pedal_threshold : int
-            Value of control change 64 (sustain pedal) message that is less
-            than this value is reflected as pedal-off.  Pedals will be
-            reflected as elongation of notes in the piano roll.
-            If None, then CC64 message is ignored.
-            Default is 64.
+        pedal_threshold : int or None
+            Sustain pedal messages (control change 64) with values below
+            this threshold release the pedal. The default threshold of 64
+            allows the pedal to extend notes in the piano roll. Pass
+            ``pedal_threshold=None`` to ignore sustain messages and display
+            notes without pedal-induced extensions, as in editors that show
+            note durations separately from pedal automation.
 
         Returns
         -------
