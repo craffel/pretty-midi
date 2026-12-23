@@ -4,6 +4,23 @@ import mido
 from tempfile import NamedTemporaryFile
 
 
+def test_loading_mido_object_preserves_delta_times():
+    source = mido.MidiFile(ticks_per_beat=480)
+    track = source.add_track()
+    track.extend([
+        mido.Message('note_on', note=60, time=120),
+        mido.MetaMessage('lyrics', text='hello', time=120),
+        mido.Message('note_off', note=60, time=240),
+    ])
+
+    for _ in range(2):
+        parsed = pretty_midi.PrettyMIDI(mido_object=source)
+        note, = parsed.instruments[0].notes
+        assert (note.start, note.end) == (0.125, 0.5)
+        assert parsed.lyrics[0].time == 0.25
+        assert [event.time for event in track] == [120, 120, 240]
+
+
 def test_pm_object_initialization():
     def make_mido_track(notes_str):
         track = mido.MidiTrack()
