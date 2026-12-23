@@ -74,7 +74,12 @@ class PrettyMIDI(object):
 
             if mido_object is not None:
                 if isinstance(mido_object, mido.MidiFile):
-                    midi_data = mido_object
+                    # Convert private copies to absolute ticks below, leaving
+                    # the caller's MIDI messages in their original delta time.
+                    midi_data = copy.copy(mido_object)
+                    midi_data.tracks = [
+                        mido.MidiTrack(event.copy() for event in track)
+                        for track in mido_object.tracks]
                 else:
                     raise ValueError("Expected mido_object to be of type mido.MidiFile.")
 
