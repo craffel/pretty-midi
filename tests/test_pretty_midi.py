@@ -133,6 +133,21 @@ def test_get_beats():
                                np.arange(expected_beats[-1] + 60./change_bpm,
                                          pm.get_end_time(), 60./change_bpm))
     assert np.allclose(pm.get_beats(2.2), expected_beats)
+    # Before the first time signature change, the default 4/4 applies; the
+    # first time signature must not be used for the beats which precede it
+    pm = pretty_midi.PrettyMIDI()
+    i = pretty_midi.Instrument(0)
+    i.notes.append(pretty_midi.Note(100, 100, 0.3, 10.4))
+    pm.instruments.append(i)
+    pm.time_signature_changes.append(pretty_midi.TimeSignature(6, 8, 6.))
+    # Quarter note beats at 120 bpm up to the time signature change, then
+    # dotted quarter note beats
+    expected_beats = np.append(np.arange(0, 6., 60./120.),
+                               np.arange(6., pm.get_end_time(), 3*60./240.))
+    assert np.allclose(pm.get_beats(), expected_beats)
+    # Writing adds an explicit 4/4 at time 0, which must not change the beats
+    pm.time_signature_changes.insert(0, pretty_midi.TimeSignature(4, 4, 0.))
+    assert np.allclose(pm.get_beats(), expected_beats)
 
 
 def test_get_downbeats():
@@ -208,6 +223,12 @@ def test_get_downbeats():
     pm.time_signature_changes.append(pretty_midi.TimeSignature(6, 8, 0))
     assert np.allclose(pm.get_downbeats(),
                        np.arange(0, pm.get_end_time(), 3*60./120.))
+    # When the first time signature change is after time 0, the default 4/4
+    # applies before it
+    pm.time_signature_changes[0].time = 6.
+    expected_beats = np.append(np.arange(0, 6., 4*60./120.),
+                               np.arange(6., pm.get_end_time(), 3*60./120.))
+    assert np.allclose(pm.get_downbeats(), expected_beats)
 
 
 def test_adjust_times():

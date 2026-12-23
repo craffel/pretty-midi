@@ -593,13 +593,17 @@ class PrettyMIDI(object):
         def get_current_bpm():
             ''' Convenience function which computs the current BPM based on the
             current tempo change and time signature events '''
-            # When there are time signature changes, use them to compute BPM
-            if self.time_signature_changes:
+            # When there are time signature changes, use them to compute BPM.
+            # Before the first time signature change, there is no time
+            # signature yet, so the default (4/4) applies.
+            if (self.time_signature_changes and
+                    beats[-1] >= self.time_signature_changes[0].time):
                 return qpm_to_bpm(
                     tempi[tempo_idx],
                     self.time_signature_changes[ts_idx].numerator,
                     self.time_signature_changes[ts_idx].denominator)
-            # Otherwise, just use the raw tempo change event tempo
+            # Otherwise, just use the raw tempo change event tempo, which is
+            # what a 4/4 time signature gives
             else:
                 return tempi[tempo_idx]
 
