@@ -206,14 +206,15 @@ def rhythm_to_midi(rhythm, tempo=120, subdivision=4, pitch=36):
     # MIDI tempo uses a positive 24-bit count of microseconds per quarter.
     if not 60_000_000 / 0xFFFFFF <= tempo <= 60_000_000:
         raise ValueError('Tempo is outside the MIDI range in BPM.')
-    # One tick per step keeps every onset on the grid. MIDI reserves the
-    # high bit of the 16-bit division field for timecode.
+    # MIDI reserves the high bit of the division field for timecode.
     if type(subdivision) is not int or not 1 <= subdivision <= 32767:
         raise ValueError('Use 1 to 32767 integer steps per quarter note.')
     if type(pitch) is not int or not 0 <= pitch <= 127:
         raise ValueError('Pitch must be a MIDI note number from 0 to 127.')
 
-    midi = pretty_midi.PrettyMIDI(initial_tempo=tempo, resolution=subdivision)
+    # Keep steps on whole ticks and make the writer's extra end tick small.
+    resolution = subdivision * max(1, 960 // subdivision)
+    midi = pretty_midi.PrettyMIDI(initial_tempo=tempo, resolution=resolution)
     drum = pretty_midi.Instrument(program=0, is_drum=True)
     step = 60.0 / tempo / subdivision
     for i, hit in enumerate(rhythm):
@@ -222,6 +223,9 @@ def rhythm_to_midi(rhythm, tempo=120, subdivision=4, pitch=36):
                                     start=i * step, end=(i + 1) * step)
             drum.notes.append(note)
     midi.instruments.append(drum)
+    # Preserve trailing rests even when there are no notes.
+    end = len(rhythm) * step
+    midi.text_events.append(pretty_midi.Text('Pattern end', end))
     return midi
 
 

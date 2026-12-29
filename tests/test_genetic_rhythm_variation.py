@@ -5,8 +5,10 @@ Genetic Algorithms by Cárthach Ó Nuanáin, Perfecto Herrera, Sergi Jordà
 
 import importlib.util
 import sys
+from io import BytesIO
 from pathlib import Path
 
+import mido
 import pretty_midi
 import pytest
 
@@ -130,6 +132,38 @@ def test_adjacent_hits(tmp_path, tempo, subdivision):
     assert [n.start for n in notes] == pytest.approx(
         [0, step, 3 * step], abs=3e-6 / subdivision)
     assert all(n.end > n.start for n in notes)
+
+
+@pytest.mark.parametrize('rhythm', [
+    [1] + [0] * 15, [0] * 16, [1] * 16, [0] * 15 + [1],
+])
+@pytest.mark.parametrize('tempo', [110, 120])
+@pytest.mark.parametrize('subdivision', [2, 3, 4, 8, 1000, 32767])
+def test_pattern_duration(rhythm, tempo, subdivision):
+    stream = BytesIO()
+    ga.rhythm_to_midi(rhythm, tempo, subdivision).write(stream)
+    stream.seek(0)
+    midi = mido.MidiFile(file=stream)
+    resolution = midi.ticks_per_beat
+    assert 480 <= resolution <= 32767 and resolution % subdivision == 0
+    step = resolution // subdivision
+    boundary = len(rhythm) * step
+    tick = 0
+    onsets = []
+    markers = []
+    for event in mido.merge_tracks(midi.tracks):
+        tick += event.time
+        if event.type == 'note_on' and event.velocity:
+            onsets.append(tick)
+        if event.type == 'text' and event.text == 'Pattern end':
+            markers.append(tick)
+    assert onsets == [i * step for i, hit in enumerate(rhythm) if hit]
+    assert markers == [boundary]
+    assert tick == boundary + 1
+    # Allow one end tick and one microsecond per beat for tempo truncation.
+    beats = len(rhythm) / subdivision
+    tolerance = 60 / tempo / resolution + beats * 1e-6
+    assert midi.length == pytest.approx(beats * 60 / tempo, abs=tolerance)
 
 
 def test_silent_midi(tmp_path):
