@@ -599,3 +599,27 @@ def test_get_intervals_and_pitches():
 
     assert np.allclose(intervals, expected_intervals)
     assert np.allclose(pitches, expected_pitches)
+
+
+def test_events_before_first_note_are_not_shared():
+    # Both programs should get the volume change which appears before the first
+    # note, but the pedal and bend belong only to the program they follow
+    track = mido.MidiTrack([
+        mido.Message('control_change', control=7, value=100, time=0),
+        mido.Message('pitchwheel', pitch=0, time=0),
+        mido.Message('note_on', note=60, velocity=90, time=10),
+        mido.Message('note_off', note=60, time=100),
+        mido.Message('program_change', program=40, time=10),
+        mido.Message('note_on', note=64, velocity=90, time=10),
+        mido.Message('note_off', note=64, time=100),
+        mido.Message('control_change', control=64, value=127, time=10),
+        mido.Message('pitchwheel', pitch=4096, time=0)])
+    midi = mido.MidiFile()
+    midi.tracks.append(track)
+    first, second = pretty_midi.PrettyMIDI(mido_object=midi).instruments
+
+    assert (first.program, second.program) == (0, 40)
+    assert [c.number for c in first.control_changes] == [7]
+    assert [c.number for c in second.control_changes] == [7, 64]
+    assert [b.pitch for b in first.pitch_bends] == [0]
+    assert [b.pitch for b in second.pitch_bends] == [0, 4096]
