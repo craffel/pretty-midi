@@ -320,11 +320,14 @@ class PrettyMIDI(object):
                 instrument = Instrument(
                     program, is_drum, track_name_map[track_idx])
                 # If any events appeared for this instrument before now,
-                # include them in the new instrument
+                # include copies of them in the new instrument, because more
+                # than one program can appear on this channel and track
                 if (channel, track) in stragglers:
                     straggler = stragglers[(channel, track)]
-                    instrument.control_changes = straggler.control_changes
-                    instrument.pitch_bends = straggler.pitch_bends
+                    instrument.control_changes = copy.deepcopy(
+                        straggler.control_changes)
+                    instrument.pitch_bends = copy.deepcopy(
+                        straggler.pitch_bends)
                 # Add the instrument to the instrument map
                 instrument_map[(program, channel, track)] = instrument
             # Otherwise, create a "straggler" instrument which holds events
